@@ -245,20 +245,27 @@ namespace CountdownTimer
 
         private void OnDragStart(object sender, MouseButtonEventArgs e)
         {
-            var cursor = Native.GetCursor();
+            var cursor = Native.GetMessageCursor();
             var window = Native.GetBounds(_handle);
             _dragOffset = new Native.Point(cursor.X - (int)window.X, cursor.Y - (int)window.Y);
             Pill.CaptureMouse();
         }
 
-        private void OnDragMove(object sender, MouseEventArgs e)
+        private void OnDragMove(object sender, MouseEventArgs e) => FollowCursor();
+
+        private void OnDragEnd(object sender, MouseButtonEventArgs e)
         {
-            if (!(_dragOffset is { } offset)) return;
-            var cursor = Native.GetCursor();
-            MoveTo(cursor.X - offset.X, cursor.Y - offset.Y);
+            // On a busy PC Windows drops the moves just before the release, so catch up with it here.
+            FollowCursor();
+            Pill.ReleaseMouseCapture();
         }
 
-        private void OnDragEnd(object sender, MouseButtonEventArgs e) => Pill.ReleaseMouseCapture();
+        private void FollowCursor()
+        {
+            if (!(_dragOffset is { } offset)) return;
+            var cursor = Native.GetMessageCursor();
+            MoveTo(cursor.X - offset.X, cursor.Y - offset.Y);
+        }
 
         private void OnDragLost(object sender, MouseEventArgs e)
         {

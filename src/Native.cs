@@ -86,8 +86,7 @@ namespace CountdownTimer
         private static extern bool GetWindowRect(IntPtr window, out Bounds bounds);
 
         [DllImport("user32.dll")]
-        [return: MarshalAs(UnmanagedType.Bool)]
-        private static extern bool GetCursorPos(out Point point);
+        private static extern uint GetMessagePos();
 
         [DllImport("user32.dll")]
         private static extern uint GetDpiForWindow(IntPtr window);
@@ -115,10 +114,14 @@ namespace CountdownTimer
             return bounds.ToRect();
         }
 
-        public static Point GetCursor()
+        /// <summary>
+        /// Where the mouse was when it caused the message being handled. On a busy PC that can be some way
+        /// from where it is by now.
+        /// </summary>
+        public static Point GetMessageCursor()
         {
-            GetCursorPos(out var point);
-            return point;
+            var packed = GetMessagePos();
+            return new Point((short)(packed & 0xFFFF), (short)(packed >> 16));
         }
 
         /// <summary>1 at 100% display scaling, 1.5 at 150%.</summary>
