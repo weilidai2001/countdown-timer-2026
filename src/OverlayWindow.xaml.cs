@@ -20,6 +20,8 @@ namespace CountdownTimer
         private static readonly Color FinishedColor = Color.FromRgb(0x00, 0x87, 0x4A);
         private static readonly Color FinishedPulseColor = Color.FromRgb(0x00, 0xC8, 0x6E);
 
+        private const double ControlsGap = 6;
+
         private enum Hotkey { Pause = 1, Restart, Hide, Lock }
 
         private readonly Countdown _countdown;
@@ -101,7 +103,15 @@ namespace CountdownTimer
             PauseButton.Content = _countdown.IsPaused ? PlayIcon : PauseIcon;
             AutomationProperties.SetName(PauseButton, pauseName);
 
+            ShowControls(Controls.IsVisible);
             if (finished != _isFinishedShown) ShowFinished(finished);
+        }
+
+        /// <summary>The buttons already include the paused state, so the mark only shows without them.</summary>
+        private void ShowControls(bool show)
+        {
+            Controls.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+            PausedMark.Visibility = _countdown.IsPaused && !show ? Visibility.Visible : Visibility.Collapsed;
         }
 
         private void ShowFinished(bool finished)
@@ -153,7 +163,7 @@ namespace CountdownTimer
         {
             _isLocked = locked;
             Native.SetExStyle(_handle, Native.ExTransparent, locked);
-            if (locked) Controls.Visibility = Visibility.Collapsed;
+            if (locked) ShowControls(false);
         }
 
         private void RegisterHotkeys()
@@ -222,8 +232,11 @@ namespace CountdownTimer
         {
             Pill.HorizontalAlignment = right ? HorizontalAlignment.Right : HorizontalAlignment.Left;
             DockPanel.SetDock(TimeLabel, right ? Dock.Right : Dock.Left);
-            DockPanel.SetDock(Controls, right ? Dock.Right : Dock.Left);
-            Controls.Margin = right ? new Thickness(0, 0, 6, 0) : new Thickness(6, 0, 0, 0);
+            foreach (var part in new FrameworkElement[] { PausedMark, Controls })
+            {
+                DockPanel.SetDock(part, right ? Dock.Right : Dock.Left);
+                part.Margin = right ? new Thickness(0, 0, ControlsGap, 0) : new Thickness(ControlsGap, 0, 0, 0);
+            }
         }
 
         private void MoveTo(double x, double y) => Native.SetWindowPos(
@@ -254,7 +267,7 @@ namespace CountdownTimer
 
             var scale = Native.GetScale(_handle);
             var window = Native.GetBounds(_handle);
-            var width = (Pill.ActualWidth - (Controls.IsVisible ? Controls.ActualWidth + 6 : 0)) * scale;
+            var width = (Pill.ActualWidth - (Controls.IsVisible ? Controls.ActualWidth + ControlsGap : 0)) * scale;
             var left = Pill.HorizontalAlignment == HorizontalAlignment.Right ? window.Right - width : window.Left;
             var timer = new Rect(left, window.Top, width, window.Height);
 
@@ -266,10 +279,10 @@ namespace CountdownTimer
 
         private void OnMouseEnter(object sender, MouseEventArgs e)
         {
-            if (!_isLocked) Controls.Visibility = Visibility.Visible;
+            if (!_isLocked) ShowControls(true);
         }
 
-        private void OnMouseLeave(object sender, MouseEventArgs e) => Controls.Visibility = Visibility.Collapsed;
+        private void OnMouseLeave(object sender, MouseEventArgs e) => ShowControls(false);
 
         private void OnPause(object sender, RoutedEventArgs e) => TogglePause();
 

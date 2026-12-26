@@ -2,7 +2,7 @@
 # The parts are independent, but each needs a desktop to itself: run them on separate machines.
 param(
     [Parameter(Mandatory)][string]$Exe,
-    [Parameter(Mandatory)][ValidateSet('controls', 'placement', 'finish')][string]$Part,
+    [Parameter(Mandatory)][ValidateSet('controls', 'placement', 'finish', 'scaled')][string]$Part,
     [Parameter(Mandatory)][string]$Shots
 )
 $ErrorActionPreference = 'Stop'
@@ -15,7 +15,9 @@ public static class Win
 {
     [StructLayout(LayoutKind.Sequential)] public struct Pt { public int X, Y; }
     [StructLayout(LayoutKind.Sequential)] public struct Box { public int Left, Top, Right, Bottom; }
-    [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
+    [DllImport("user32.dll")] public static extern IntPtr SetThreadDpiAwarenessContext(IntPtr context);
+    [DllImport("user32.dll")] public static extern uint GetDpiForWindow(IntPtr h);
+    [DllImport("user32.dll")] public static extern bool SystemParametersInfo(uint action, int value, IntPtr data, uint flags);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindow(string cls, string title);
     [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);
     [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out Box b);
@@ -29,7 +31,8 @@ public static class Win
     public static IntPtr At(int x, int y) { return GetAncestor(WindowFromPoint(new Pt { X = x, Y = y }), 2); }
 }
 '@
-[void][Win]::SetProcessDPIAware()
+# Work in real pixels, whatever the display scale.
+[void][Win]::SetThreadDpiAwarenessContext([IntPtr]-4)
 New-Item -ItemType Directory -Force $Shots | Out-Null
 $script:failures = 0
 
@@ -223,7 +226,51 @@ function TestFinish {
     Check "next run offers the last time used ($(TimeBoxText))" ((TimeBoxText) -eq '00:12')
 }
 
+function TestScaled {
+    ShootWindow 'large-setup' $setup
+    StartWith '24'
+    [void](WaitFor 'overlay' { IsShown $overlay })
+    $script:game = OpenGame
+    $scale = [Win]::GetDpiForWindow((Window $overlay)) / 96
+    Check "display is scaled ($scale)" ($scale -gt 1)
+
+    $b = New-Object Win+Box
+    [void][Win]::GetWindowRect((Window $overlay), [ref]$b)
+    Check "timer is scaled ($($b.Bottom - $b.Top) pixels high)" ([Math]::Abs(($b.Bottom - $b.Top) - 30 * $scale) -le 1)
+    Check 'timer sits in the top right' ([Math]::Abs([Win]::GetSystemMetrics(0) - $b.Right - 10 * $scale) -le 1 -and [Math]::Abs($b.Top - 10 * $scale) -le 1)
+
+    ShootWindow 'large-running' $overlay
+    MoveTo (Middle (Find $overlay 'TimeLabel'))
+    ShootWindow 'large-hover' $overlay
+    Click (Middle (Find $overlay 'PauseButton'))
+    MoveTo $away
+    ShootWindow 'large-paused' $overlay
+
+    $from = Middle (Find $overlay 'TimeLabel')
+    $to = @(400, 700)
+    MoveTo $from; Button 2
+    1..10 | ForEach-Object { [void][Win]::SetCursorPos([int]($from[0] + ($to[0] - $from[0]) * $_ / 10), [int]($from[1] + ($to[1] - $from[1]) * $_ / 10)); Start-Sleep -Milliseconds 40 }
+    Button 4; Start-Sleep -Milliseconds 500
+    $dropped = Middle (Find $overlay 'TimeLabel')
+    Check "timer lands where it is dropped ($($dropped -join ','))" ([Math]::Abs($dropped[0] - $to[0]) -le 3 -and [Math]::Abs($dropped[1] - $to[1]) -le 3)
+
+    Stop
+    StartWith '0:10'
+    [void](WaitFor 'overlay' { IsShown $overlay })
+    MoveTo $away
+    Check 'time gets close' (WaitFor '00:02' { (Time) -eq '00:02' } 15)
+    ShootWindow 'large-nearly-done' $overlay
+    Check 'says Finished' (WaitFor 'finished' { (Time) -eq 'Finished' } 5)
+    Start-Sleep -Milliseconds 5500
+    ShootWindow 'large-finished' $overlay
+}
+
 Resize 1920 1080
+if ($Part -eq 'scaled') {
+    # SPI_SETLOGICALDPIOVERRIDE: three steps above 100%, the most a 1080p screen allows.
+    [void][Win]::SystemParametersInfo(0x9F, 3, [IntPtr]::Zero, 1)
+    Start-Sleep 2
+}
 Write-Host "Screen: $([Win]::GetSystemMetrics(0))x$([Win]::GetSystemMetrics(1))"
 $app = OpenApp
 try {
@@ -231,6 +278,7 @@ try {
         'controls' { TestControls }
         'placement' { TestPlacement }
         'finish' { TestFinish }
+        'scaled' { TestScaled }
     }
 }
 finally {
