@@ -28,7 +28,6 @@ namespace CountdownTimer
 
         private IntPtr _handle;
         private int _shownSecond = -1;
-        private int _ticks;
         private bool _isFinishedShown;
         private bool _isLocked;
         private Native.Point? _dragOffset;
@@ -77,8 +76,7 @@ namespace CountdownTimer
             // Redraw only when the digits change, to leave the graphics card to the game.
             if (_countdown.SecondsLeft != _shownSecond) Draw();
 
-            // Once a second, and still while paused or finished.
-            if (++_ticks % 10 == 0) KeepOnTop();
+            KeepOnTop();
         }
 
         private void Draw()
@@ -126,7 +124,10 @@ namespace CountdownTimer
             }
         }
 
-        /// <summary>Games put themselves on top too, so the timer has to keep asking.</summary>
+        /// <summary>
+        /// Some games keep putting themselves on top, so the timer has to keep asking. Asking often keeps
+        /// it from blinking out; when it is already on top this does nothing.
+        /// </summary>
         private void KeepOnTop() => Native.SetWindowPos(
             _handle, Native.TopMost, 0, 0, 0, 0, Native.NoSize | Native.NoMove | Native.NoActivate);
 

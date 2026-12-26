@@ -128,7 +128,7 @@ function TestControls {
     Check 'timer is drawn above the game' (WaitFor 'on top' { IsOnTop $digits } 5)
     $onTop = 0
     1..30 | ForEach-Object { if (IsOnTop $digits) { $onTop++ }; Start-Sleep -Milliseconds 200 }
-    Check "timer stays above while the game keeps claiming the top ($onTop of 30 samples)" ($onTop -ge 20)
+    Check "timer stays above while the game keeps claiming the top ($onTop of 30 samples)" ($onTop -ge 27)
     [void](WaitFor 'on top' { IsOnTop $digits } 5)
     $first = Time
     Check "time counts down from $first" (WaitFor 'tick' { (Time) -ne $first } 3)
