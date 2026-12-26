@@ -108,6 +108,12 @@ function OpenGame {
     $process
 }
 function IsOnTop($at) { [Win]::At($at[0], $at[1]) -eq (Window $overlay) }
+function Aim($at) {
+    # Press only what can be seen: the fake game covers the timer for a moment whenever it claims the top.
+    MoveTo $at
+    [void](WaitFor 'timer under the pointer' { IsOnTop $at } 3)
+}
+function ClickTimer($id) { Aim (Middle (Find $overlay $id)); Button 2; Button 4; Start-Sleep -Milliseconds 200 }
 function HasButtons { $p = Find $overlay 'StopButton'; [bool]$p -and -not $p.Current.IsOffscreen }
 function Hover {
     # Arrive in two steps: a jump to where the pointer already is would not count as moving.
@@ -118,7 +124,7 @@ function Hover {
 }
 function Stop {
     Hover
-    Click (Middle (Find $overlay 'StopButton'))
+    ClickTimer 'StopButton'
     Check 'stop returns to the setup window' (WaitFor 'setup' { IsShown $setup })
 }
 
@@ -152,7 +158,7 @@ function TestControls {
     $after = Middle (Find $overlay 'TimeLabel')
     Check 'digits stay put on hover' ([Math]::Abs($after[0] - $digits[0]) -le 1)
     ShootWindow 'hover' $overlay 10
-    Click (Middle (Find $overlay 'PauseButton'))
+    ClickTimer 'PauseButton'
     $held = Time; Start-Sleep -Milliseconds 2200
     Check 'pause button holds the time' ((Time) -eq $held)
     Check 'game keeps focus after a click on the timer' ([Win]::GetForegroundWindow() -eq $gameWindow)
@@ -185,7 +191,7 @@ function TestPlacement {
     [void](WaitFor 'on top' { IsOnTop $digits } 5)
 
     $target = @(120, ([Win]::GetSystemMetrics(1) - 90))
-    MoveTo $digits; Button 2
+    Aim $digits; Button 2
     1..10 | ForEach-Object { [void][Win]::SetCursorPos([int]($digits[0] + ($target[0] - $digits[0]) * $_ / 10), [int]($digits[1] + ($target[1] - $digits[1]) * $_ / 10)); Start-Sleep -Milliseconds 40 }
     Button 4; Start-Sleep -Milliseconds 500
     $dropped = Middle (Find $overlay 'TimeLabel')
@@ -224,7 +230,7 @@ function TestFinish {
     ShootScreen 'game-finished'
     Hover
     ShootWindow 'finished-hover' $overlay 10
-    Click (Middle (Find $overlay 'RestartButton'))
+    ClickTimer 'RestartButton'
     Check "restart works after finishing ($(Time))" ((Time) -like '00:1*')
 
     Stop
@@ -250,13 +256,13 @@ function TestScaled {
     ShootWindow 'large-running' $overlay
     Hover
     ShootWindow 'large-hover' $overlay
-    Click (Middle (Find $overlay 'PauseButton'))
+    ClickTimer 'PauseButton'
     MoveTo $away
     ShootWindow 'large-paused' $overlay
 
     $from = Middle (Find $overlay 'TimeLabel')
     $to = @(400, 700)
-    MoveTo $from; Button 2
+    Aim $from; Button 2
     1..10 | ForEach-Object { [void][Win]::SetCursorPos([int]($from[0] + ($to[0] - $from[0]) * $_ / 10), [int]($from[1] + ($to[1] - $from[1]) * $_ / 10)); Start-Sleep -Milliseconds 40 }
     Button 4; Start-Sleep -Milliseconds 500
     $dropped = Middle (Find $overlay 'TimeLabel')
