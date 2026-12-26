@@ -86,6 +86,10 @@ namespace CountdownTimer
         private static extern bool GetWindowRect(IntPtr window, out Bounds bounds);
 
         [DllImport("user32.dll")]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool GetCursorPos(out Point point);
+
+        [DllImport("user32.dll")]
         private static extern uint GetMessagePos();
 
         [DllImport("user32.dll")]
@@ -112,6 +116,13 @@ namespace CountdownTimer
         {
             GetWindowRect(window, out var bounds);
             return bounds.ToRect();
+        }
+
+        /// <summary>Where the mouse is right now.</summary>
+        public static Point GetCursor()
+        {
+            GetCursorPos(out var point);
+            return point;
         }
 
         /// <summary>

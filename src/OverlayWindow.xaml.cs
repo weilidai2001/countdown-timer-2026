@@ -79,6 +79,18 @@ namespace CountdownTimer
             if (_countdown.SecondsLeft != _shownSecond) Draw();
 
             KeepOnTop();
+
+            // Checked here rather than on MouseLeave, which also fires when a game covers the timer for a
+            // moment. That would fold the buttons away just as someone reaches for one.
+            if (Controls.IsVisible && _dragOffset == null && !IsCursorOverPill()) ShowControls(false);
+        }
+
+        private bool IsCursorOverPill()
+        {
+            var scale = Native.GetScale(_handle);
+            var size = new Size(Pill.ActualWidth * scale, Pill.ActualHeight * scale);
+            var cursor = Native.GetCursor();
+            return new Rect(Pill.PointToScreen(new Point()), size).Contains(cursor.X, cursor.Y);
         }
 
         private void Draw()
@@ -288,8 +300,6 @@ namespace CountdownTimer
         {
             if (!_isLocked) ShowControls(true);
         }
-
-        private void OnMouseLeave(object sender, MouseEventArgs e) => ShowControls(false);
 
         private void OnPause(object sender, RoutedEventArgs e) => TogglePause();
 

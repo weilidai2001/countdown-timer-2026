@@ -9,7 +9,7 @@
         Topmost="True" ShowInTaskbar="False" ShowActivated="False"
         FontFamily="Segoe UI" UseLayoutRounding="True">
   <Border x:Name="Pill" Background="#E6000000" BorderBrush="#26FFFFFF" BorderThickness="1" CornerRadius="5"
-          MouseEnter="OnMouseEnter" MouseLeave="OnMouseLeave"
+          MouseEnter="OnMouseEnter"
           MouseLeftButtonDown="OnDragStart" MouseMove="OnDragMove" MouseLeftButtonUp="OnDragEnd"
           LostMouseCapture="OnDragLost">
     <Grid>
