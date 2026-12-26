@@ -12,7 +12,7 @@ permissions:
 jobs:
   build:
     runs-on: windows-latest
-    timeout-minutes: 20
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
 
@@ -24,28 +24,43 @@ jobs:
           dotnet build src/CountdownTimer.csproj -c Release -o out -p:Version="$version"
           ls -l out
 
-      - name: Unit tests
-        run: dotnet test tests/UnitTests/UnitTests.csproj -c Release
-
-      - name: On-screen tests
-        shell: powershell
-        run: ./tests/on-screen.ps1 -Exe out/CountdownTimer.exe -Shots shots
-
-      - uses: actions/upload-artifact@v7
-        if: always()
-        with:
-          name: screenshots
-          path: shots
-          if-no-files-found: ignore
-
       - uses: actions/upload-artifact@v7
         with:
           name: CountdownTimer
           path: out/CountdownTimer.exe
 
+  unit-tests:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - run: dotnet test tests/UnitTests/UnitTests.csproj -c Release
+
+  on-screen-tests:
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [controls, placement, finish]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: CountdownTimer
+      - shell: powershell
+        run: ./tests/on-screen.ps1 -Exe ./CountdownTimer.exe -Part ${{ matrix.part }} -Shots shots
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: screenshots-${{ matrix.part }}
+          path: shots
+          if-no-files-found: ignore
+
   release:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: build
+    needs: [build, unit-tests, on-screen-tests]
     runs-on: ubuntu-latest
     permissions:
       contents: write

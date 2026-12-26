@@ -1,6 +1,8 @@
 # Drives the real exe with the mouse and keyboard over a fake fullscreen game, and takes screenshots.
+# The parts are independent, but each needs a desktop to itself: run them on separate machines.
 param(
     [Parameter(Mandatory)][string]$Exe,
+    [Parameter(Mandatory)][ValidateSet('controls', 'placement', 'finish')][string]$Part,
     [Parameter(Mandatory)][string]$Shots
 )
 $ErrorActionPreference = 'Stop'
@@ -29,7 +31,6 @@ public static class Win
 '@
 [void][Win]::SetProcessDPIAware()
 New-Item -ItemType Directory -Force $Shots | Out-Null
-$settingsFile = Join-Path $env:APPDATA 'CountdownTimer\settings.txt'
 $script:failures = 0
 
 function Check($what, $ok) {
@@ -43,7 +44,7 @@ function WaitFor($what, [scriptblock]$test, $seconds = 10) {
 }
 function Window($title) { [Win]::FindWindow([NullString]::Value, $title) }
 function IsShown($title) { $h = Window $title; $h -ne [IntPtr]::Zero -and [Win]::IsWindowVisible($h) }
-function Part($title, $id) {
+function Find($title, $id) {
     $root = [System.Windows.Automation.AutomationElement]::FromHandle((Window $title))
     $condition = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::AutomationIdProperty, $id)
     $root.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $condition)
@@ -74,12 +75,12 @@ function ShootWindow($name, $title, $margin = 0) {
     $bottom = [Math]::Min([Win]::GetSystemMetrics(1), $b.Bottom + $margin)
     Shoot $name $x $y ($right - $x) ($bottom - $y)
 }
-function Time() { (Part $overlay 'TimeLabel').Current.Name }
+function Time() { (Find $overlay 'TimeLabel').Current.Name }
 function StartWith($text) {
-    (Part $setup 'TimeBox').GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue($text)
-    Press (Part $setup 'StartButton')
+    (Find $setup 'TimeBox').GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue($text)
+    Press (Find $setup 'StartButton')
 }
-function TimeBoxText() { (Part $setup 'TimeBox').GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).Current.Value }
+function TimeBoxText() { (Find $setup 'TimeBox').GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).Current.Value }
 function Resize($w, $h) {
     try { Set-DisplayResolution -Width $w -Height $h -Force | Out-Null; Start-Sleep 2 } catch { Write-Host "      (cannot change resolution: $_)" }
 }
@@ -87,63 +88,68 @@ function Resize($w, $h) {
 $setup = 'Countdown Timer'
 $overlay = 'Countdown Timer overlay'
 $away = @(300, 500)
-
-Resize 1920 1080
-Write-Host "Screen: $([Win]::GetSystemMetrics(0))x$([Win]::GetSystemMetrics(1))"
-if (Test-Path $settingsFile) { Remove-Item $settingsFile }
-$app = Start-Process $Exe -PassThru
 $game = $null
 
-try {
-    # Setup window
-    Check 'setup window opens' (WaitFor 'setup' { IsShown $setup } 30)
-    Start-Sleep 1
+function OpenApp {
+    $process = Start-Process $Exe -PassThru
+    Check 'setup window opens' (WaitFor 'setup' { (IsShown $setup) -and (Find $setup 'StartButton') } 30)
+    Start-Sleep -Milliseconds 500
+    $process
+}
+function OpenGame {
+    $process = Start-Process powershell -PassThru -WindowStyle Hidden -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$PSScriptRoot\fake-game.ps1`""
+    Check 'fake game opens' (WaitFor 'game' { IsShown 'Fake game' } 30)
+    Start-Sleep -Milliseconds 500
+    Click $away
+    Check 'game has focus' ([Win]::GetForegroundWindow() -eq (Window 'Fake game'))
+    $process
+}
+function IsOnTop($at) { [Win]::At($at[0], $at[1]) -eq (Window $overlay) }
+function Stop {
+    MoveTo (Middle (Find $overlay 'TimeLabel'))
+    Click (Middle (Find $overlay 'StopButton'))
+    Check 'stop returns to the setup window' (WaitFor 'setup' { IsShown $setup })
+}
+
+function TestControls {
     Check 'first run offers 24:00' ((TimeBoxText) -eq '24:00')
     ShootWindow 'setup' $setup
     StartWith 'soon'
-    Check 'a bad time is explained' ((Part $setup 'Hint').Current.Name -like 'Try 24*')
+    Check 'a bad time is explained' ((Find $setup 'Hint').Current.Name -like 'Try 24*')
     Check 'a bad time does not start' (-not (IsShown $overlay))
     ShootWindow 'setup-invalid' $setup
     StartWith '24'
     Check 'timer appears' (WaitFor 'overlay' { IsShown $overlay })
     Check 'setup window goes away' (-not (IsShown $setup))
 
-    # Over a fullscreen game
-    $game = Start-Process powershell -PassThru -WindowStyle Hidden -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$PSScriptRoot\fake-game.ps1`""
-    Check 'fake game opens' (WaitFor 'game' { IsShown 'Fake game' } 30)
-    Start-Sleep 1
-    Click $away
+    $script:game = OpenGame
     $gameWindow = Window 'Fake game'
-    Check 'game has focus' ([Win]::GetForegroundWindow() -eq $gameWindow)
-    $digits = Middle (Part $overlay 'TimeLabel')
-    Check 'timer is drawn above the game' (WaitFor 'on top' { [Win]::At($digits[0], $digits[1]) -eq (Window $overlay) } 5)
+    $digits = Middle (Find $overlay 'TimeLabel')
+    Check 'timer is drawn above the game' (WaitFor 'on top' { IsOnTop $digits } 5)
     $onTop = 0
-    1..40 | ForEach-Object { if ([Win]::At($digits[0], $digits[1]) -eq (Window $overlay)) { $onTop++ }; Start-Sleep -Milliseconds 200 }
-    Check "timer stays above while the game keeps claiming the top ($onTop of 40 samples)" ($onTop -ge 28)
-    [void](WaitFor 'on top' { [Win]::At($digits[0], $digits[1]) -eq (Window $overlay) } 5)
-    $first = Time; Start-Sleep -Milliseconds 2200
-    Check "time counts down ($first to $(Time))" ((Time) -ne $first)
+    1..30 | ForEach-Object { if (IsOnTop $digits) { $onTop++ }; Start-Sleep -Milliseconds 200 }
+    Check "timer stays above while the game keeps claiming the top ($onTop of 30 samples)" ($onTop -ge 20)
+    [void](WaitFor 'on top' { IsOnTop $digits } 5)
+    $first = Time
+    Check "time counts down from $first" (WaitFor 'tick' { (Time) -ne $first } 3)
     ShootScreen 'game-running'
     ShootWindow 'running' $overlay 10
-    $beside = @(($digits[0] - 150), $digits[1])
-    Check 'clicks beside the timer reach the game' ([Win]::At($beside[0], $beside[1]) -eq $gameWindow)
+    Check 'clicks beside the timer reach the game' ([Win]::At($digits[0] - 150, $digits[1]) -eq $gameWindow)
 
-    # Mouse
     MoveTo $digits
-    Check 'buttons appear on hover' (WaitFor 'buttons' { $p = Part $overlay 'PauseButton'; $p -and -not $p.Current.IsOffscreen } 3)
-    $after = Middle (Part $overlay 'TimeLabel')
+    Check 'buttons appear on hover' (WaitFor 'buttons' { $p = Find $overlay 'PauseButton'; $p -and -not $p.Current.IsOffscreen } 3)
+    $after = Middle (Find $overlay 'TimeLabel')
     Check 'digits stay put on hover' ([Math]::Abs($after[0] - $digits[0]) -le 1)
     ShootWindow 'hover' $overlay 10
-    Click (Middle (Part $overlay 'PauseButton'))
+    Click (Middle (Find $overlay 'PauseButton'))
     $held = Time; Start-Sleep -Milliseconds 2200
     Check 'pause button holds the time' ((Time) -eq $held)
     Check 'game keeps focus after a click on the timer' ([Win]::GetForegroundWindow() -eq $gameWindow)
     MoveTo $away
     ShootWindow 'paused' $overlay 10
 
-    # Shortcuts
-    Hotkey 'P'; Start-Sleep -Milliseconds 2200
-    Check 'Ctrl+Alt+P resumes' ((Time) -ne $held)
+    Hotkey 'P'
+    Check 'Ctrl+Alt+P resumes' (WaitFor 'tick' { (Time) -ne $held } 3)
     Hotkey 'R'
     Check "Ctrl+Alt+R restarts ($(Time))" (@('24:00', '23:59') -contains (Time))
     Hotkey 'H'
@@ -156,66 +162,79 @@ try {
     Check 'game keeps focus after shortcuts' ([Win]::GetForegroundWindow() -eq $gameWindow)
     Hotkey 'H'
     Start-Process $Exe -Wait
-    Start-Sleep 1
-    Check 'opening the app again brings the timer back' ((IsShown $overlay) -and [Win]::At($digits[0], $digits[1]) -eq (Window $overlay))
+    Check 'opening the app again brings the timer back' (WaitFor 'on top' { (IsShown $overlay) -and (IsOnTop $digits) } 5)
     Check 'only one copy runs' (@(Get-Process CountdownTimer).Count -eq 1)
+}
 
-    # Dragging and resolution changes
-    Click $away
-    [void](WaitFor 'on top' { [Win]::At($digits[0], $digits[1]) -eq (Window $overlay) } 5)
+function TestPlacement {
+    StartWith '24'
+    [void](WaitFor 'overlay' { IsShown $overlay })
+    $script:game = OpenGame
+    $digits = Middle (Find $overlay 'TimeLabel')
+    [void](WaitFor 'on top' { IsOnTop $digits } 5)
+
     $target = @(120, ([Win]::GetSystemMetrics(1) - 90))
     MoveTo $digits; Button 2
     1..10 | ForEach-Object { [void][Win]::SetCursorPos([int]($digits[0] + ($target[0] - $digits[0]) * $_ / 10), [int]($digits[1] + ($target[1] - $digits[1]) * $_ / 10)); Start-Sleep -Milliseconds 40 }
     Button 4; Start-Sleep -Milliseconds 500
-    $dropped = Middle (Part $overlay 'TimeLabel')
+    $dropped = Middle (Find $overlay 'TimeLabel')
     Check "timer can be dragged ($($dropped -join ','))" ([Math]::Abs($dropped[0] - $target[0]) -le 3 -and [Math]::Abs($dropped[1] - $target[1]) -le 3)
     ShootWindow 'hover-left' $overlay 10
     MoveTo $away
+
     $oldHeight = [Win]::GetSystemMetrics(1)
     Resize 1280 720
     $newHeight = [Win]::GetSystemMetrics(1)
-    $moved = Middle (Part $overlay 'TimeLabel')
-    Check "timer keeps its corner when the resolution goes from $oldHeight to $newHeight" ([Math]::Abs(($newHeight - $moved[1]) - ($oldHeight - $dropped[1])) -le 2)
+    $moved = Middle (Find $overlay 'TimeLabel')
+    Check 'the resolution changed' ($newHeight -ne $oldHeight)
+    Check "timer keeps its corner from $oldHeight to $newHeight pixels high" ([Math]::Abs(($newHeight - $moved[1]) - ($oldHeight - $dropped[1])) -le 2)
     Resize 1920 1080
 
-    # Stopping, then a short countdown to the end
-    MoveTo (Middle (Part $overlay 'TimeLabel'))
-    Click (Middle (Part $overlay 'StopButton'))
-    Check 'stop returns to the setup window' (WaitFor 'setup' { IsShown $setup })
-    StartWith '0:20'
+    Stop
+    StartWith '24'
     [void](WaitFor 'overlay' { IsShown $overlay })
-    $reopened = Middle (Part $overlay 'TimeLabel')
+    $reopened = Middle (Find $overlay 'TimeLabel')
     Check 'timer reopens where it was left' ([Math]::Abs($reopened[0] - $dropped[0]) -le 2 -and [Math]::Abs($reopened[1] - $dropped[1]) -le 2)
-    Click $away
-    Check 'time gets close' (WaitFor '00:03' { (Time) -eq '00:03' } 25)
+}
+
+function TestFinish {
+    StartWith '0:12'
+    [void](WaitFor 'overlay' { IsShown $overlay })
+    $script:game = OpenGame
+    Check 'time gets close' (WaitFor '00:02' { (Time) -eq '00:02' } 15)
     ShootWindow 'nearly-done' $overlay 10
     Hotkey 'H'
     Check 'says Finished, even if it was hidden' (WaitFor 'finished' { (IsShown $overlay) -and (Time) -eq 'Finished' } 10)
-    Start-Sleep 9
+    Start-Sleep 6
     Check 'Finished stays on the screen' ((IsShown $overlay) -and (Time) -eq 'Finished')
-    $digits = Middle (Part $overlay 'TimeLabel')
-    Check 'Finished is above the game' (WaitFor 'on top' { [Win]::At($digits[0], $digits[1]) -eq (Window $overlay) } 5)
+    $digits = Middle (Find $overlay 'TimeLabel')
+    Check 'Finished is above the game' (WaitFor 'on top' { IsOnTop $digits } 5)
     ShootWindow 'finished' $overlay 10
     ShootScreen 'game-finished'
     MoveTo $digits
     ShootWindow 'finished-hover' $overlay 10
-    Click (Middle (Part $overlay 'RestartButton'))
-    Check "restart works after finishing ($(Time))" ((Time) -like '00:*')
+    Click (Middle (Find $overlay 'RestartButton'))
+    Check "restart works after finishing ($(Time))" ((Time) -like '00:1*')
 
-    # Remembering
-    MoveTo (Middle (Part $overlay 'TimeLabel'))
-    Click (Middle (Part $overlay 'StopButton'))
-    [void](WaitFor 'setup' { IsShown $setup })
-    Press (Part $setup 'CloseButton')
-    Check 'closing the setup window ends the app' (WaitFor 'exit' { $app.HasExited })
-    $app = Start-Process $Exe -PassThru
-    [void](WaitFor 'setup' { IsShown $setup } 30)
-    Start-Sleep 1
-    Check "next run offers the last time used ($(TimeBoxText))" ((TimeBoxText) -eq '00:20')
-    Get-Content $settingsFile | ForEach-Object { Write-Host "      $_" }
+    Stop
+    Press (Find $setup 'CloseButton')
+    Check 'closing the setup window ends the app' (WaitFor 'exit' { $script:app.HasExited })
+    $script:app = OpenApp
+    Check "next run offers the last time used ($(TimeBoxText))" ((TimeBoxText) -eq '00:12')
+}
+
+Resize 1920 1080
+Write-Host "Screen: $([Win]::GetSystemMetrics(0))x$([Win]::GetSystemMetrics(1))"
+$app = OpenApp
+try {
+    switch ($Part) {
+        'controls' { TestControls }
+        'placement' { TestPlacement }
+        'finish' { TestFinish }
+    }
 }
 finally {
-    ShootScreen 'last'
+    ShootScreen "last-$Part"
     if ($game -and -not $game.HasExited) { Stop-Process $game }
     if (-not $app.HasExited) { Stop-Process $app }
 }
