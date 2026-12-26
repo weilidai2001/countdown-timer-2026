@@ -108,8 +108,16 @@ function OpenGame {
     $process
 }
 function IsOnTop($at) { [Win]::At($at[0], $at[1]) -eq (Window $overlay) }
+function HasButtons { $p = Find $overlay 'StopButton'; [bool]$p -and -not $p.Current.IsOffscreen }
+function Hover {
+    # Arrive in two steps: a jump to where the pointer already is would not count as moving.
+    $at = Middle (Find $overlay 'TimeLabel')
+    MoveTo @(($at[0] - 4), $at[1])
+    MoveTo $at
+    Check 'buttons appear on hover' (WaitFor 'buttons' { HasButtons } 3)
+}
 function Stop {
-    MoveTo (Middle (Find $overlay 'TimeLabel'))
+    Hover
     Click (Middle (Find $overlay 'StopButton'))
     Check 'stop returns to the setup window' (WaitFor 'setup' { IsShown $setup })
 }
@@ -139,8 +147,8 @@ function TestControls {
     ShootWindow 'running' $overlay 10
     Check 'clicks beside the timer reach the game' ([Win]::At($digits[0] - 150, $digits[1]) -eq $gameWindow)
 
-    MoveTo $digits
-    Check 'buttons appear on hover' (WaitFor 'buttons' { $p = Find $overlay 'PauseButton'; $p -and -not $p.Current.IsOffscreen } 3)
+    Check 'buttons are hidden until then' (-not (HasButtons))
+    Hover
     $after = Middle (Find $overlay 'TimeLabel')
     Check 'digits stay put on hover' ([Math]::Abs($after[0] - $digits[0]) -le 1)
     ShootWindow 'hover' $overlay 10
@@ -214,7 +222,7 @@ function TestFinish {
     Check 'Finished is above the game' (WaitFor 'on top' { IsOnTop $digits } 5)
     ShootWindow 'finished' $overlay 10
     ShootScreen 'game-finished'
-    MoveTo $digits
+    Hover
     ShootWindow 'finished-hover' $overlay 10
     Click (Middle (Find $overlay 'RestartButton'))
     Check "restart works after finishing ($(Time))" ((Time) -like '00:1*')
@@ -240,7 +248,7 @@ function TestScaled {
     Check 'timer sits in the top right' ([Math]::Abs([Win]::GetSystemMetrics(0) - $b.Right - 10 * $scale) -le 1 -and [Math]::Abs($b.Top - 10 * $scale) -le 1)
 
     ShootWindow 'large-running' $overlay
-    MoveTo (Middle (Find $overlay 'TimeLabel'))
+    Hover
     ShootWindow 'large-hover' $overlay
     Click (Middle (Find $overlay 'PauseButton'))
     MoveTo $away
