@@ -29,7 +29,7 @@ namespace CountdownTimer
         private readonly DispatcherTimer _ticker;
 
         private IntPtr _handle;
-        private int _shownSecond = -1;
+        private int _shownSecond;
         private bool _isFinishedShown;
         private bool _isLocked;
         private Native.Point? _dragOffset;
@@ -76,7 +76,7 @@ namespace CountdownTimer
         private void Tick()
         {
             // Redraw only when the digits change, to leave the graphics card to the game.
-            if (_countdown.SecondsLeft != _shownSecond) Draw();
+            if (CurrentSecond != _shownSecond) Draw();
 
             KeepOnTop();
 
@@ -84,6 +84,9 @@ namespace CountdownTimer
             // moment. That would fold the buttons away just as someone reaches for one.
             if (Controls.IsVisible && _dragOffset == null && !IsCursorOverPill()) ShowControls(false);
         }
+
+        /// <summary>Counts down to zero, then on below it.</summary>
+        private int CurrentSecond => _countdown.SecondsLeft - _countdown.SecondsOver;
 
         private bool IsCursorOverPill()
         {
@@ -95,16 +98,19 @@ namespace CountdownTimer
 
         private void Draw()
         {
-            _shownSecond = _countdown.SecondsLeft;
+            _shownSecond = CurrentSecond;
             var finished = _countdown.IsFinished;
             var brush = (Brush)FindResource(
                 _countdown.IsPaused ? "Muted" : _countdown.IsNearlyDone ? "Amber" : "Green");
 
-            TimeLabel.Text = finished ? "Finished" : TimeText.Format(_shownSecond);
+            TimeLabel.Text = finished ? "Finished" : TimeText.Format(_countdown.SecondsLeft);
             TimeLabel.Foreground = finished ? Brushes.White : brush;
             TimeLabel.FontFamily = finished ? FontFamily : (FontFamily)FindResource("Digits");
             TimeLabel.FontSize = finished ? 17 : 20;
             TimeLabel.FontWeight = finished ? FontWeights.SemiBold : FontWeights.Normal;
+
+            OverLabel.Text = TimeText.FormatOver(_countdown.SecondsOver);
+            OverLabel.Visibility = finished ? Visibility.Visible : Visibility.Collapsed;
 
             Progress.Fill = brush;
             Progress.Visibility = finished ? Visibility.Collapsed : Visibility.Visible;
@@ -243,7 +249,7 @@ namespace CountdownTimer
         private void Align(bool right)
         {
             Pill.HorizontalAlignment = right ? HorizontalAlignment.Right : HorizontalAlignment.Left;
-            DockPanel.SetDock(TimeLabel, right ? Dock.Right : Dock.Left);
+            DockPanel.SetDock(TimePanel, right ? Dock.Right : Dock.Left);
             foreach (var part in new FrameworkElement[] { PausedMark, Controls })
             {
                 DockPanel.SetDock(part, right ? Dock.Right : Dock.Left);

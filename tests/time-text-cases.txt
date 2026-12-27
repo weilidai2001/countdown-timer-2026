@@ -1,0 +1,45 @@
+# How times are written and read. The Windows and Mac tests both run every line, so the two apps agree.
+
+# format | seconds | text
+format | 0     | 00:00
+format | 1440  | 24:00
+format | 5999  | 99:59
+format | 6000  | 1:40:00
+format | 86399 | 23:59:59
+
+# over | seconds since the end | text
+over | 0      | -00:00
+over | 133    | -02:13
+over | 3700   | -61:40
+over | 6000   | -1:40:00
+over | 360000 | -100:00:00
+
+# parse | text | seconds
+parse | 24       | 1440
+parse | 24:30    | 1470
+parse | 0:05     | 5
+parse | 90:00    | 5400
+parse | 1:30:00  | 5400
+parse | 23:59:59 | 86399
+
+# reject | text
+reject |
+reject | abc
+reject | 0
+reject | -5
+reject | +5
+reject | 1:75
+reject | 24:
+reject | 1:2:3:4
+reject | 24:00:00
+reject | 99999999
+reject | 99999999999999999999
+
+# nudge | from | step | direction | to
+nudge | 1440  | 60 | up   | 1500
+nudge | 1440  | 60 | down | 1380
+nudge | 90    | 60 | up   | 120
+nudge | 90    | 60 | down | 60
+nudge | 60    | 60 | down | 60
+nudge | 60    | 10 | down | 50
+nudge | 86399 | 60 | up   | 86399

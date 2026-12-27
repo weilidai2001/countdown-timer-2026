@@ -26,24 +26,21 @@ namespace CountdownTimer
 
         public bool IsPaused { get; private set; }
 
-        public bool IsFinished => Remaining == TimeSpan.Zero;
+        public bool IsFinished => Remaining <= TimeSpan.Zero;
 
         /// <summary>Rounded up, so "00:00" is only reached when the time is really up.</summary>
-        public int SecondsLeft => (int)Math.Ceiling(Remaining.TotalSeconds);
+        public int SecondsLeft => IsFinished ? 0 : (int)Math.Ceiling(Remaining.TotalSeconds);
+
+        /// <summary>How long ago the time ran out, in whole seconds.</summary>
+        public int SecondsOver => IsFinished ? (int)-Remaining.TotalSeconds : 0;
 
         public double FractionLeft => (double)SecondsLeft / Seconds;
 
         /// <summary>The last minute, or the last fifth of a countdown too short for that to mean much.</summary>
         public bool IsNearlyDone => SecondsLeft <= Math.Min(60, Seconds / 5);
 
-        private TimeSpan Remaining
-        {
-            get
-            {
-                var left = IsPaused ? _pausedWith : _endsAt - _clock();
-                return left > TimeSpan.Zero ? left : TimeSpan.Zero;
-            }
-        }
+        /// <summary>Goes below zero once the time is up.</summary>
+        private TimeSpan Remaining => IsPaused ? _pausedWith : _endsAt - _clock();
 
         public void Restart()
         {

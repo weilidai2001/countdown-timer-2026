@@ -79,6 +79,11 @@ function ShootWindow($name, $title, $margin = 0) {
     Shoot $name $x $y ($right - $x) ($bottom - $y)
 }
 function Time() { (Find $overlay 'TimeLabel').Current.Name }
+# How long ago the time ran out, in seconds; nothing while it is still running.
+function Over() {
+    $label = Find $overlay 'OverLabel'
+    if ($label -and $label.Current.Name -match '^-(\d\d):(\d\d)$') { [int]$Matches[1] * 60 + [int]$Matches[2] }
+}
 function StartWith($text) {
     (Find $setup 'TimeBox').GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue($text)
     Press (Find $setup 'StartButton')
@@ -220,10 +225,26 @@ function TestFinish {
     $script:game = OpenGame
     Check 'time gets close' (WaitFor '00:02' { (Time) -eq '00:02' } 15)
     ShootWindow 'nearly-done' $overlay 10
+    Check 'no time past the end while it is running' ($null -eq (Over))
     Hotkey 'H'
     Check 'says Finished, even if it was hidden' (WaitFor 'finished' { (IsShown $overlay) -and (Time) -eq 'Finished' } 10)
+    $clock = [Diagnostics.Stopwatch]::StartNew()
+    $first = Over
+    Check "time past the end starts near zero ($first)" ($null -ne $first -and $first -le 2)
     Start-Sleep 6
+    $counted = (Over) - $first
+    Check "time past the end keeps up with the clock ($counted after $([int]$clock.Elapsed.TotalSeconds) seconds)" ([Math]::Abs($counted - $clock.Elapsed.TotalSeconds) -le 1.5)
     Check 'Finished stays on the screen' ((IsShown $overlay) -and (Time) -eq 'Finished')
+    $big = (Find $overlay 'TimeLabel').Current.BoundingRectangle
+    $small = (Find $overlay 'OverLabel').Current.BoundingRectangle
+    Check "time past the end is smaller ($($small.Height) against $($big.Height)) and follows Finished" ($small.Height -lt $big.Height -and $small.Left -ge $big.Right)
+    Hotkey 'P'
+    $held = Over; Start-Sleep 2
+    Check 'the pause shortcut does not stop it' ((Over) -gt $held)
+    Hotkey 'H'
+    Start-Sleep 1
+    Check 'a finished timer can be hidden' (-not (IsShown $overlay))
+    Hotkey 'H'
     $digits = Middle (Find $overlay 'TimeLabel')
     Check 'Finished is above the game' (WaitFor 'on top' { IsOnTop $digits } 5)
     ShootWindow 'finished' $overlay 10
@@ -232,6 +253,10 @@ function TestFinish {
     ShootWindow 'finished-hover' $overlay 10
     ClickTimer 'RestartButton'
     Check "restart works after finishing ($(Time))" ((Time) -like '00:1*')
+    Check 'restart clears the time past the end' ($null -eq (Over))
+    MoveTo $away
+    Check 'finishes again' (WaitFor 'finished' { (Time) -eq 'Finished' } 15)
+    Check "time past the end starts over ($(Over))" ((Over) -le 1)
 
     Stop
     Press (Find $setup 'CloseButton')

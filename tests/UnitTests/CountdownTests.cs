@@ -17,19 +17,40 @@ public class CountdownTests
         Pass(9.5);
         Assert.Equal(1, countdown.SecondsLeft);
         Assert.False(countdown.IsFinished);
+        Assert.Equal(0, countdown.SecondsOver);
 
         Pass(0.5);
         Assert.Equal(0, countdown.SecondsLeft);
         Assert.True(countdown.IsFinished);
     }
 
-    [Fact]
-    public void StaysFinishedAfterALongSleep()
+    [Theory]
+    [InlineData(0, 0)]
+    [InlineData(0.9, 0)]
+    [InlineData(1, 1)]
+    [InlineData(133.5, 133)]
+    [InlineData(100000, 100000)]
+    public void CountsHowLongAgoItFinished(double after, int expected)
     {
         var countdown = Start(10);
-        Pass(100000);
+        Pass(10 + after);
+        Assert.Equal(expected, countdown.SecondsOver);
         Assert.Equal(0, countdown.SecondsLeft);
         Assert.True(countdown.IsFinished);
+    }
+
+    [Fact]
+    public void RestartingAfterTheEndStartsOver()
+    {
+        var countdown = Start(10);
+        Pass(75);
+        countdown.Restart();
+        Assert.False(countdown.IsFinished);
+        Assert.Equal(0, countdown.SecondsOver);
+        Assert.Equal(10, countdown.SecondsLeft);
+
+        Pass(12);
+        Assert.Equal(2, countdown.SecondsOver);
     }
 
     [Fact]
@@ -54,8 +75,10 @@ public class CountdownTests
         var countdown = Start(5);
         Pass(6);
         countdown.TogglePause();
+        Pass(1);
         Assert.False(countdown.IsPaused);
         Assert.True(countdown.IsFinished);
+        Assert.Equal(2, countdown.SecondsOver);
     }
 
     [Fact]

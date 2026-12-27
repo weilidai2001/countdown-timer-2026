@@ -4,7 +4,7 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="Countdown Timer overlay"
-        Width="230" Height="30"
+        Width="270" Height="30"
         WindowStyle="None" AllowsTransparency="True" Background="Transparent" ResizeMode="NoResize"
         Topmost="True" ShowInTaskbar="False" ShowActivated="False"
         FontFamily="Segoe UI" UseLayoutRounding="True">
@@ -14,7 +14,12 @@
           LostMouseCapture="OnDragLost">
     <Grid>
       <DockPanel LastChildFill="False" Margin="8,0">
-        <TextBlock x:Name="TimeLabel" FontSize="20" VerticalAlignment="Center"/>
+        <StackPanel x:Name="TimePanel" Orientation="Horizontal">
+          <TextBlock x:Name="TimeLabel" FontSize="20" VerticalAlignment="Center"/>
+          <!-- The top margin puts it on the same baseline as "Finished". -->
+          <TextBlock x:Name="OverLabel" FontFamily="{StaticResource Digits}" FontSize="13" Foreground="#CCFFFFFF"
+                     Margin="6,5,0,0" VerticalAlignment="Center" Visibility="Collapsed"/>
+        </StackPanel>
         <TextBlock x:Name="PausedMark" Text="&#xE769;" FontFamily="{StaticResource Icons}" FontSize="12"
                    Foreground="{StaticResource Muted}" VerticalAlignment="Center" Visibility="Collapsed"/>
         <StackPanel x:Name="Controls" Orientation="Horizontal" VerticalAlignment="Center" Visibility="Collapsed">

@@ -19,6 +19,9 @@ namespace CountdownTimer
                     seconds / SecondsInHour, seconds / 60 % 60, seconds % 60);
         }
 
+        /// <summary>Time past the end, such as "-02:13".</summary>
+        public static string FormatOver(int seconds) => "-" + Format(seconds);
+
         /// <summary>Accepts minutes ("24"), minutes and seconds ("24:30") or hours too ("1:30:00").</summary>
         public static bool TryParse(string text, out int seconds)
         {
