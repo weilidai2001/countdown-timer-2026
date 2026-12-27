@@ -108,7 +108,6 @@ which closes Chrome and locks a Mac's screen when time is up. This one only show
 | Logic, without any UI | `Countdown`, `TimeText`, `Placement` and `Settings` in `src` | The same names in `mac/App` |
 | Tests of the logic | `tests/UnitTests` | `mac/UnitTests` |
 | Tests that drive the real app over a fake game, and take screenshots | `tests/on-screen.ps1` | `mac/OnScreenTests` |
-| Settings are kept in | `%APPDATA%\CountdownTimer\settings.txt` | `~/Library/Preferences/io.github.weilidai2001.countdown-timer.plist` |
 
 Both sets of tests read `tests/time-text-cases.txt`, so the two apps write and read times the same way.
 
@@ -127,4 +126,6 @@ mac/build.sh out
 Every push is built and tested on GitHub, on Windows and on two versions of macOS. To publish a new version, push a
 tag such as `v1.2.0`; once the tests pass, the release appears with both downloads attached.
 
-To remove the app completely, delete it and the settings file above.
+Settings are kept in `%APPDATA%\CountdownTimer\settings.txt` on Windows, and in
+`~/Library/Preferences/io.github.weilidai2001.countdown-timer.plist` on a Mac. To remove the app completely,
+delete it and that file.
