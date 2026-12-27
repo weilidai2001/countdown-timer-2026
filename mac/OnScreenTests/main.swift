@@ -1,6 +1,7 @@
 // Drives the real app with the mouse and keyboard over a fake fullscreen game, and takes screenshots.
 // It takes over the mouse, so it is meant for a machine nobody is using.
-// Usage: OnScreenTests <path to Countdown Timer.app> <folder for screenshots>
+// The parts are independent. Without a name they run one after another.
+// Usage: OnScreenTests <path to Countdown Timer.app> <folder for screenshots> [part]
 import AppKit
 import Carbon.HIToolbox
 
@@ -21,11 +22,14 @@ guard AXIsProcessTrusted(), CGPreflightScreenCaptureAccess() else {
     exit(1)
 }
 
-testSetup()
-testControls(over: "space")
-testControls(over: "cover")
-testPlacement()
-testFinish()
+let parts: KeyValuePairs = [
+    "setup": testSetup,
+    "space": { testControls(over: "space") },
+    "cover": { testControls(over: "cover") },
+    "placement": testPlacement,
+    "finish": testFinish,
+]
+for (name, test) in parts where CommandLine.arguments.count < 4 || CommandLine.arguments[3] == name { test() }
 
 print("\(failures) failed")
 if failures > 0 { exit(1) }
@@ -317,8 +321,18 @@ func openGame(_ mode: String) -> NSRunningApplication {
 
 func element(_ id: String) -> AXUIElement? {
     guard let pid = timerApp()?.processIdentifier else { return nil }
-    let windows: [AXUIElement] = attribute(AXUIElementCreateApplication(pid), kAXWindowsAttribute) ?? []
-    return windows.lazy.compactMap { find(id, in: $0) }.first
+    let app = AXUIElementCreateApplication(pid)
+    let windows: [AXUIElement] = attribute(app, kAXWindowsAttribute) ?? []
+    return (windows + [pillElement(of: app)].compactMap { $0 }).lazy.compactMap { find(id, in: $0) }.first
+}
+/// Older versions of macOS leave the timer out of the app's list of windows, but it can be found by its position.
+func pillElement(of app: AXUIElement) -> AXUIElement? {
+    let area = pill()
+    var found: AXUIElement?
+    guard area != .zero,
+          AXUIElementCopyElementAtPosition(app, Float(area.midX), Float(area.midY), &found) == .success,
+          let found else { return nil }
+    return attribute(found, kAXWindowAttribute) ?? found
 }
 func find(_ id: String, in parent: AXUIElement) -> AXUIElement? {
     if attribute(parent, kAXIdentifierAttribute) == id { return parent }
