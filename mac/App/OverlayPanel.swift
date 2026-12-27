@@ -13,7 +13,10 @@ final class OverlayPanel: NSPanel {
     private var activity: NSObjectProtocol?
     private var shownSecond = 0
     private var isFinishedShown = false
-    private var isDragging = false
+
+    /// The corner nearest the digits while the timer is dragged. Kept apart from the window's own
+    /// position, which macOS rounds at every step, so a long drag would drift.
+    private var draggedCorner: CGPoint?
 
     init(countdown: Countdown, settings: Settings) {
         self.countdown = countdown
@@ -32,8 +35,7 @@ final class OverlayPanel: NSPanel {
         appearance = NSAppearance(named: .darkAqua)
         allowsToolTipsWhenApplicationIsInactive = true
 
-        // Some games cover the screen at the level macOS reserves for that, so go one above it.
-        level = NSWindow.Level(rawValue: Int(CGShieldingWindowLevel()) + 1)
+        level = .aboveGames
         collectionBehavior = [
             .canJoinAllSpaces, .canJoinAllApplications, .fullScreenAuxiliary, .stationary, .ignoresCycle,
         ]
@@ -98,7 +100,7 @@ final class OverlayPanel: NSPanel {
 
         // Checked here because macOS only reports the pointer leaving if it can still see the timer.
         let hovered = !ignoresMouseEvents && NSMouseInRect(NSEvent.mouseLocation, frame, false)
-        if hovered != pill.showsButtons, !isDragging {
+        if hovered != pill.showsButtons, draggedCorner == nil {
             pill.showsButtons = hovered
             fitWidth()
         }
@@ -171,8 +173,11 @@ final class OverlayPanel: NSPanel {
     }
 
     private func drag(by distance: CGVector, ended: Bool) {
-        isDragging = !ended
-        setFrameOrigin(NSPoint(x: frame.minX + distance.dx, y: frame.minY + distance.dy))
+        var corner = draggedCorner ?? CGPoint(x: pill.isAlignedRight ? frame.maxX : frame.minX, y: frame.minY)
+        corner.x += distance.dx
+        corner.y += distance.dy
+        draggedCorner = ended ? nil : corner
+        setFrameOrigin(NSPoint(x: pill.isAlignedRight ? corner.x - frame.width : corner.x, y: corner.y))
         guard ended, let screen = screen ?? NSScreen.screens.first else { return }
 
         // Measure from the digits, which stay put, and not from buttons that are about to fold away.

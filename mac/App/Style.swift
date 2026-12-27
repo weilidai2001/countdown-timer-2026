@@ -12,6 +12,11 @@ extension NSColor {
     }
 }
 
+extension NSWindow.Level {
+    /// Some games cover the screen at the level macOS reserves for that, so this is one above it.
+    static let aboveGames = NSWindow.Level(rawValue: Int(CGShieldingWindowLevel()) + 1)
+}
+
 /// A plain rounded button that lightens under the pointer. It works in a window that doesn't have
 /// focus, and never takes the focus itself.
 final class FlatButton: NSButton {

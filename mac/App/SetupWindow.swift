@@ -24,8 +24,8 @@ final class SetupWindow: NSWindow, NSTextFieldDelegate {
         isMovableByWindowBackground = true
         appearance = NSAppearance(named: .darkAqua)
 
-        // The app has no Dock icon to find this window with, so keep it in view, over a fullscreen game too.
-        level = .floating
+        // The app has no Dock icon to find this window with, so keep it in view, over a game too.
+        level = .aboveGames
         collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary]
 
         contentView = makeContent()

@@ -364,7 +364,7 @@ func over() -> Int? {
 /// The timer's own window, as macOS draws it.
 func pill() -> CGRect {
     guard let pid = timerApp()?.processIdentifier else { return .zero }
-    return desk.windows(of: pid).first { $0.layer > 1000 }?.bounds ?? .zero
+    return desk.windows(of: pid).first { $0.bounds.height == 30 }?.bounds ?? .zero
 }
 func isTimerShown() -> Bool { pill() != .zero }
 func isTimer(at point: CGPoint) -> Bool { desk.owner(at: point) == timerApp()?.processIdentifier }
