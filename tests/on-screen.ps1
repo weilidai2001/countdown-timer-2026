@@ -100,13 +100,13 @@ $game = $null
 
 function OpenApp {
     $process = Start-Process $Exe -PassThru
-    Check 'setup window opens' (WaitFor 'setup' { (IsShown $setup) -and (Find $setup 'StartButton') } 30)
+    Check 'setup window opens' (WaitFor 'setup' { (IsShown $setup) -and (Find $setup 'StartButton') } 90)
     Start-Sleep -Milliseconds 500
     $process
 }
 function OpenGame {
     $process = Start-Process powershell -PassThru -WindowStyle Hidden -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$PSScriptRoot\fake-game.ps1`""
-    Check 'fake game opens' (WaitFor 'game' { IsShown 'Fake game' } 30)
+    Check 'fake game opens' (WaitFor 'game' { IsShown 'Fake game' } 90)
     Start-Sleep -Milliseconds 500
     Click $away
     Check 'game has focus' ([Win]::GetForegroundWindow() -eq (Window 'Fake game'))

@@ -8,12 +8,18 @@ let appURL = URL(fileURLWithPath: CommandLine.arguments[1])
 let shots = URL(fileURLWithPath: CommandLine.arguments[2], isDirectory: true)
 let bundleID = Bundle(url: appURL)!.bundleIdentifier!
 let desk = Desk()
+// macOS only answers questions about other apps' windows to something that is an app itself.
+NSApplication.shared.setActivationPolicy(.prohibited)
 let screen = NSScreen.screens[0].frame
+let started = ProcessInfo.processInfo.systemUptime
 var failures = 0
 
 try FileManager.default.createDirectory(at: shots, withIntermediateDirectories: true)
 print("macOS \(ProcessInfo.processInfo.operatingSystemVersionString), screen \(Int(screen.width))x\(Int(screen.height))")
-check("allowed to use the mouse and read the screen", AXIsProcessTrusted() && CGPreflightScreenCaptureAccess())
+guard AXIsProcessTrusted(), CGPreflightScreenCaptureAccess() else {
+    print("FAIL  needs the Accessibility and Screen Recording permissions")
+    exit(1)
+}
 
 testSetup()
 testControls(over: "space")
@@ -242,6 +248,7 @@ func testFinish() {
 // MARK: - The app
 
 func check(_ what: String, _ passed: Bool) {
+    if !passed { print("      after \(Int(ProcessInfo.processInfo.systemUptime - started)) seconds") }
     print(passed ? "PASS  \(what)" : "FAIL  \(what)")
     fflush(stdout)
     if !passed {
