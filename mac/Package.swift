@@ -9,5 +9,6 @@ let package = Package(
         .testTarget(name: "UnitTests", dependencies: ["CountdownTimer"], path: "UnitTests"),
         .executableTarget(name: "OnScreenTests", path: "OnScreenTests", swiftSettings: [.swiftLanguageMode(.v5)]),
         .executableTarget(name: "FakeGame", path: "FakeGame"),
-    ]
+    ],
+    swiftLanguageModes: [.v5, .v6]
 )
