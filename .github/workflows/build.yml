@@ -58,9 +58,56 @@ jobs:
           path: shots
           if-no-files-found: ignore
 
+  mac-build:
+    runs-on: macos-26
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Build
+        run: |
+          version=1.0.0
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then version="${GITHUB_REF_NAME#v}"; fi
+          mac/build.sh out "$version"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: CountdownTimer-mac
+          path: out/CountdownTimer-mac.zip
+
+  mac-unit-tests:
+    runs-on: macos-26
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - run: swift test --package-path mac
+
+  mac-on-screen-tests:
+    needs: mac-build
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-15-intel, macos-26]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: CountdownTimer-mac
+      - run: ditto -x -k CountdownTimer-mac.zip app
+      - run: swift build --package-path mac
+      - run: mac/.build/debug/OnScreenTests "app/Countdown Timer.app" shots
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: screenshots-${{ matrix.os }}
+          path: shots
+          if-no-files-found: ignore
+
   release:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [build, unit-tests, on-screen-tests]
+    needs: [build, unit-tests, on-screen-tests, mac-build, mac-unit-tests, mac-on-screen-tests]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -71,7 +118,11 @@ jobs:
         with:
           name: CountdownTimer
 
+      - uses: actions/download-artifact@v8
+        with:
+          name: CountdownTimer-mac
+
       - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" CountdownTimer.exe --title "Countdown Timer ${GITHUB_REF_NAME#v}" --notes-file .github/release-notes.md
+        run: gh release create "$GITHUB_REF_NAME" CountdownTimer.exe CountdownTimer-mac.zip --title "Countdown Timer ${GITHUB_REF_NAME#v}" --notes-file .github/release-notes.md

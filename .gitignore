@@ -4,3 +4,5 @@ out/
 shots/
 .vs/
 *.user
+mac/.build/
+.DS_Store
